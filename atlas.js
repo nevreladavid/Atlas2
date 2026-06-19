@@ -1,0 +1,129 @@
+const API_KEY = "rc_live_0f1501ddfd484259bd5be2d65c85371e";
+
+const countriesList = document.getElementById("countries-list");
+const continent = document.getElementById("continent");
+const modalBody = document.getElementById("modal-body-content");
+const modal = new bootstrap.Modal(document.getElementById("one-country"));
+let allCountries = [];
+
+function getCzechName(country) {
+    let czechName = country.names?.common || "Neznámé";
+    if (country.names?.translations?.ces) {
+        czechName = typeof country.names.translations.ces === "object"
+            ? (country.names.translations.ces.common || country.names.translations.ces.name)
+            : country.names.translations.ces;
+    }
+    return czechName;
+}
+
+function renderCountries(list) {
+    if (!list.length) {
+        countriesList.innerHTML = `
+            <div class="col-12 text-center py-5 text-muted">
+                Nebyl nalezen žádný stát pro zadané kritérium.
+            </div>
+        `;
+        return;
+    }
+
+    countriesList.innerHTML = "";
+
+    list.forEach(country => {
+        const czechName = getCzechName(country);
+        const capital = country.capitals?.[0]?.name || "Neznámé";
+
+        countriesList.innerHTML += `
+            <div class="col-xl-3 col-lg-4 col-md-6 col-sm-6 mb-4">
+                <div class="country-card">
+                    <img src="${country.flag?.url_png || ""}" class="flag-img" alt="Vlajka ${czechName}" />
+                    <div class="card-body text-center">
+                        <h5>${czechName}</h5>
+                        <p class="mb-3 text-secondary">${capital}</p>
+                        <button class="btn btn-primary w-100" data-name="${country.names?.common}">
+                            Více informací
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+
+    document.querySelectorAll("button[data-name]").forEach(btn => {
+        btn.addEventListener("click", () => {
+            const name = btn.getAttribute("data-name");
+            loadCountryDetails(name);
+        });
+    });
+}
+
+function loadCountryDetails(name) {
+    modalBody.innerHTML = "Načítám detaily...";
+
+    fetch(`https://api.restcountries.com/countries/v5/names.common/${encodeURIComponent(name)}`, {
+        headers: {
+            Authorization: `Bearer ${API_KEY}`
+        }
+    })
+    .then(res => res.json())
+    .then(result => {
+        const country = result.data?.objects?.[0];
+        if (!country) {
+            modalBody.innerHTML = "Podrobnosti nejsou k dispozici.";
+            return;
+        }
+
+        const languages = country.languages?.map(l => l.name).join(", ") || "Neznámé";
+        const currencies = country.currencies?.map(c => c.name).join(", ") || "Neznámé";
+
+        modalBody.innerHTML = `
+            <div class="text-center mb-4">
+                <img src="${country.flag?.url_png || ""}" style="max-height:150px;" alt="Vlajka ${country.names?.common}" />
+                <h3 class="mt-3">${country.names?.common}</h3>
+            </div>
+            <div class="row gx-4 gy-3">
+                <div class="col-md-6">
+                    <p><strong>Hlavní město:</strong> ${country.capitals?.[0]?.name || "Neznámé"}</p>
+                    <p><strong>Region:</strong> ${country.region || "Neznámé"}</p>
+                    <p><strong>Subregion:</strong> ${country.subregion || "Neznámé"}</p>
+                </div>
+                <div class="col-md-6">
+                    <p><strong>Populace:</strong> ${country.population?.toLocaleString() || "Neznámé"}</p>
+                    <p><strong>Jazyky:</strong> ${languages}</p>
+                    <p><strong>Měny:</strong> ${currencies}</p>
+                </div>
+            </div>
+        `;
+
+        modal.show();
+    })
+    .catch(err => {
+        console.error(err);
+        modalBody.innerHTML = "Chyba při načítání detailů.";
+    });
+}
+
+function loadCountries(region) {
+    countriesList.innerHTML = "Načítám...";
+
+    fetch(`https://api.restcountries.com/countries/v5/region/${region}`, {
+        headers: {
+            Authorization: `Bearer ${API_KEY}`
+        }
+    })
+    .then(res => res.json())
+    .then(result => {
+        const data = result.data?.objects || [];
+        allCountries = data;
+        renderCountries(allCountries);
+    })
+    .catch(err => {
+        console.error(err);
+        countriesList.innerHTML = "Chyba při načítání";
+    });
+}
+
+loadCountries("Europe");
+
+continent.addEventListener("change", e => {
+    loadCountries(e.target.value);
+});
